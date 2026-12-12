@@ -100,12 +100,10 @@ func VerifyWithLimits(password, hash string, lim Limits) (bool, error) {
 }
 
 func verifySHA(password, hash string, max int) (string, error) {
-	rest := hash[3:]
-	i := strings.LastIndexByte(rest, '$')
-	if i < 0 {
+	salt, _, ok := cutLast(hash[3:], '$') // "[rounds=N$]salt", digest
+	if !ok {
 		return "", ErrBadHash
 	}
-	salt := rest[:i] // "[rounds=N$]salt"
 	if r, ok := strings.CutPrefix(salt, "rounds="); ok {
 		if num, _, found := strings.Cut(r, "$"); found && isAllDigits(num) {
 			if v, err := strconv.Atoi(num); err != nil || v > max {
@@ -114,10 +112,26 @@ func verifySHA(password, hash string, max int) (string, error) {
 		}
 	}
 	if hash[1] == '6' {
-		return SHA512Crypt(password, salt, 0)
+		return computeSHA512(password, salt, 0)
 	}
-	return SHA256Crypt(password, salt, 0)
+	return computeSHA256(password, salt, 0)
 }
+
+func cutLast(s string, sep byte) (before, after string, found bool) {
+	i := strings.LastIndexByte(s, sep)
+	if i < 0 {
+		return s, "", false
+	}
+	return s[:i], s[i+1:], true
+}
+
+// Seams: the functions that spend the work, replaced by tests that must never
+// reach them for an over-limit hash.
+var (
+	computeSHA256 = SHA256Crypt
+	computeSHA512 = SHA512Crypt
+	computeBcrypt = BcryptFromMCF
+)
 
 func verifyBcrypt(password, hash string, max int) (string, error) {
 	prefix := hash[1:3]
@@ -128,5 +142,5 @@ func verifyBcrypt(password, hash string, max int) (string, error) {
 	if cost > max {
 		return "", &CostError{Scheme: "bcrypt", Param: "cost", Value: hash[4:6], Max: max}
 	}
-	return BcryptFromMCF(password, prefix, hash[4:])
+	return computeBcrypt(password, prefix, hash[4:])
 }

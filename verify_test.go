@@ -33,7 +33,38 @@ func TestVerifyRoundTrip(t *testing.T) {
 	}
 }
 
+// stubCompute replaces the work functions; calls counts how often one ran.
+func stubCompute(t *testing.T) *int {
+	t.Helper()
+	calls := new(int)
+	s256, s512, bc := computeSHA256, computeSHA512, computeBcrypt
+	t.Cleanup(func() { computeSHA256, computeSHA512, computeBcrypt = s256, s512, bc })
+	computeSHA256 = func(_, _ string, _ int) (string, error) { *calls++; return "", nil }
+	computeSHA512 = computeSHA256
+	computeBcrypt = func(_, _, _ string) (string, error) { *calls++; return "", nil }
+	return calls
+}
+
+func TestVerifyBoundaryIsInclusive(t *testing.T) {
+	calls := stubCompute(t)
+	for _, h := range []string{
+		"$6$rounds=5000000$saltsalt$x", "$5$rounds=5000000$saltsalt$x",
+		"$2b$16$" + strings.Repeat("A", 53),
+	} {
+		before := *calls
+		if _, err := Verify("pw", h); err != nil || *calls != before+1 {
+			t.Errorf("%s: err=%v calls=%d, want the work to run", h, err, *calls-before)
+		}
+	}
+}
+
 func TestVerifyRefusesOverBound(t *testing.T) {
+	calls := stubCompute(t)
+	defer func() {
+		if *calls != 0 {
+			t.Errorf("work ran %d times for over-limit hashes", *calls)
+		}
+	}()
 	salt22 := "abcdefghijklmnopqrstuu"
 	body := salt22 + strings.Repeat("A", 31)
 	cases := []struct {
@@ -82,7 +113,7 @@ func TestVerifyLimitsAreCallerRaisable(t *testing.T) {
 }
 
 func TestVerifyMalformed(t *testing.T) {
-	for _, h := range []string{"", "plain", "$7$x$y", "$1$nosep", "$6$nosep", "$2b$xx$" + strings.Repeat("A", 53), "$2b$04$short"} {
+	for _, h := range []string{"", "plain", "$5$nosep", "$2b$1x$" + strings.Repeat("A", 53), "$7$x$y", "$1$nosep", "$6$nosep", "$2b$xx$" + strings.Repeat("A", 53), "$2b$04$short"} {
 		if ok, err := Verify("pw", h); ok || !errors.Is(err, ErrBadHash) {
 			t.Errorf("Verify(%q) = %v, %v, want ErrBadHash", h, ok, err)
 		}
