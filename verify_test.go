@@ -112,6 +112,20 @@ func TestVerifyLimitsAreCallerRaisable(t *testing.T) {
 	}
 }
 
+func TestCutLast(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("cutLast panicked: %v", r)
+		}
+	}()
+	if b, a, ok := cutLast("x$y$z", '$'); b != "x$y" || a != "z" || !ok {
+		t.Errorf("found: %q %q %v", b, a, ok)
+	}
+	if b, a, ok := cutLast("xyz", '$'); b != "xyz" || a != "" || ok {
+		t.Errorf("absent: %q %q %v", b, a, ok)
+	}
+}
+
 func TestVerifyMalformed(t *testing.T) {
 	for _, h := range []string{"", "plain", "$5$nosep", "$2b$1x$" + strings.Repeat("A", 53), "$7$x$y", "$1$nosep", "$6$nosep", "$2b$xx$" + strings.Repeat("A", 53), "$2b$04$short"} {
 		if ok, err := Verify("pw", h); ok || !errors.Is(err, ErrBadHash) {
