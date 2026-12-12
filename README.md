@@ -41,6 +41,15 @@ func Bcrypt(password, prefix string, cost int, salt []byte) (string, error)
 func BcryptStrict(password, prefix string, cost int, salt []byte) (string, error)
 func BcryptFromMCF(password, prefix, mcfSalt string) (string, error)
 
+func Verify(password, hash string) (bool, error)
+func VerifyWithLimits(password, hash string, lim Limits) (bool, error)
+
+type Limits struct{ MaxRounds, MaxBcryptCost int }
+type CostError struct{ Scheme, Param, Value string; Max int }
+const DefaultMaxVerifyRounds = 5_000_000
+const DefaultMaxVerifyBcryptCost = 16
+var ErrCostTooHigh, ErrBadHash error
+
 func RandomSalt(n int) (string, error)
 func ValidSaltChars(s string) bool
 
@@ -124,6 +133,30 @@ func main() {
 	fmt.Println(h)
 }
 ```
+
+## Verifying a hash you did not create
+
+`Verify(password, hash)` recomputes `$1$`, `$5$`, `$6$` and `$2a/b/x/y$`
+hashes and compares in constant time (`crypto/subtle`); `(false, nil)` is a
+wrong password, `ErrBadHash` a malformed string. Because a stored or imported
+hash chooses its own work factor, the cost is read and checked BEFORE anything
+is computed: a hash above the limits returns a `*CostError` (matching
+`errors.Is(err, ErrCostTooHigh)`). Defaults: SHA-crypt `rounds=` at most
+5 000 000 (about 0.7 s for `$6$`; Drepper's spec allows 999 999 999, which
+costs minutes), bcrypt cost at most 16 (about 3 s; OWASP's minimum is 10, the
+spec's cost 31 is about a day). Raise or lower them with
+`VerifyWithLimits(pw, h, unixcrypt.Limits{MaxRounds: ..., MaxBcryptCost: ...})`;
+a zero field means the default. The limits apply to verification only:
+`SHA256Crypt`, `SHA512Crypt` and `Bcrypt` still produce spec-valid hashes at
+any requested rounds/cost. `BcryptFromMCF` itself remains unbounded: apply
+`Verify` for untrusted input.
+
+## Changes in v0.4.0
+
+- New `Verify`/`VerifyWithLimits` with cost ceilings (refusal before any
+  work) and a constant-time compare. The default bounds are new behaviour for
+  callers that start using `Verify`; existing functions are unchanged.
+- yescrypt is not implemented (tracked in an issue).
 
 ## Changes in v0.3.0
 
