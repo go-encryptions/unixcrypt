@@ -118,10 +118,10 @@ func verifySHA(password, hash string, max int) (string, error) {
 }
 
 func cutLast(s string, sep byte) (before, after string, found bool) {
-	i := strings.LastIndexByte(s, sep)
-	if i < 0 {
+	if strings.IndexByte(s, sep) < 0 {
 		return s, "", false
 	}
+	i := strings.LastIndexByte(s, sep)
 	return s[:i], s[i+1:], true
 }
 
