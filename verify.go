@@ -13,11 +13,13 @@ import (
 // compute for a hash it did not produce: a hostile "$6$rounds=999999999$..."
 // costs minutes of CPU and "$2b$31$..." about a day.
 //
-// DefaultMaxVerifyRounds (5 million, about 0.7 s for SHA-512-crypt on one
-// modern core) is far above every deployed default (glibc and libxcrypt use
-// 5000, Debian-era shadow files up to 656 000, Drepper's spec text 5000).
-// DefaultMaxVerifyBcryptCost is 16 (about 3 s), above OWASP's minimum work
-// factor of 10 and every current default (OpenBSD 12 to 14).
+// DefaultMaxVerifyRounds is a judgement call, not a standard: Drepper's spec
+// gives a default of 5000 and a range of 1000 to 999,999,999, and OWASP says
+// nothing on SHA-crypt. 5 million is 1000 times the default; the 2026-12-11
+// audit measured 146.55 ms per million SHA-512 rounds, so about 0.7 s at the
+// limit versus about 2.5 minutes at the spec maximum. DefaultMaxVerifyBcryptCost
+// is 16: OWASP asks for a work factor of at least 10, and the audit measured
+// 202 ms at cost 12, so about 3 s at cost 16 versus about a day at 31.
 const (
 	DefaultMaxVerifyRounds     = 5_000_000
 	DefaultMaxVerifyBcryptCost = 16
@@ -94,7 +96,12 @@ func VerifyWithLimits(password, hash string, lim Limits) (bool, error) {
 		return false, ErrBadHash
 	}
 	if err != nil {
-		return false, err
+		if errors.Is(err, ErrCostTooHigh) || errors.Is(err, ErrPasswordTooLong) || errors.Is(err, ErrBadHash) {
+			return false, err
+		}
+		// Any other failure comes from parsing the stored hash (bad prefix,
+		// cost below 4, bad salt), not from the caller's password.
+		return false, fmt.Errorf("%w: %v", ErrBadHash, err)
 	}
 	return subtle.ConstantTimeCompare([]byte(got), []byte(hash)) == 1, nil
 }

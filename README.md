@@ -142,8 +142,8 @@ wrong password, `ErrBadHash` a malformed string. Because a stored or imported
 hash chooses its own work factor, the cost is read and checked BEFORE anything
 is computed: a hash above the limits returns a `*CostError` (matching
 `errors.Is(err, ErrCostTooHigh)`). Defaults: SHA-crypt `rounds=` at most
-5 000 000 (about 0.7 s for `$6$`; Drepper's spec allows 999 999 999, which
-costs minutes), bcrypt cost at most 16 (about 3 s; OWASP's minimum is 10, the
+5 000 000 (about 0.7 s for `$6$`, estimated; Drepper's spec allows
+999 999 999, which costs minutes), bcrypt cost at most 16 (about 3 s; OWASP's minimum is 10, the
 spec's cost 31 is about a day). Raise or lower them with
 `VerifyWithLimits(pw, h, unixcrypt.Limits{MaxRounds: ..., MaxBcryptCost: ...})`;
 a zero field means the default. The limits apply to verification only:
@@ -156,7 +156,13 @@ any requested rounds/cost. `BcryptFromMCF` itself remains unbounded: apply
 - New `Verify`/`VerifyWithLimits` with cost ceilings (refusal before any
   work) and a constant-time compare. The default bounds are new behaviour for
   callers that start using `Verify`; existing functions are unchanged.
-- yescrypt is not implemented (tracked in an issue).
+- `Limits` are ceilings only: a hash with no `rounds=` costs 5000 rounds and
+  `rounds=` below 1000 costs 1000 whatever the limit. The 5 000 000 default is
+  a judgement call (the spec fixes 1000 to 999 999 999 and default 5000;
+  OWASP is silent on SHA-crypt); the times are from the 2026-12-11 audit's
+  measurements, extrapolated.
+- A hash that cannot be parsed (unknown prefix, bcrypt cost below 4, bad salt
+  characters) returns an error wrapping `ErrBadHash`.
 
 ## Changes in v0.3.0
 

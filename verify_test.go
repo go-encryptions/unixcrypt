@@ -127,7 +127,7 @@ func TestCutLast(t *testing.T) {
 }
 
 func TestVerifyMalformed(t *testing.T) {
-	for _, h := range []string{"", "plain", "$5$nosep", "$2b$1x$" + strings.Repeat("A", 53), "$7$x$y", "$1$nosep", "$6$nosep", "$2b$xx$" + strings.Repeat("A", 53), "$2b$04$short"} {
+	for _, h := range []string{"", "plain", "$2c$04$" + strings.Repeat("A", 53), "$2b$03$" + strings.Repeat("A", 53), "$1$a!b$x", "$5$nosep", "$2b$1x$" + strings.Repeat("A", 53), "$7$x$y", "$1$nosep", "$6$nosep", "$2b$xx$" + strings.Repeat("A", 53), "$2b$04$short"} {
 		if ok, err := Verify("pw", h); ok || !errors.Is(err, ErrBadHash) {
 			t.Errorf("Verify(%q) = %v, %v, want ErrBadHash", h, ok, err)
 		}
